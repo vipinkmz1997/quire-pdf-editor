@@ -42,14 +42,19 @@ export class Canvas {
     r.addEventListener("pointerdown", (e) => this.down(e));
     r.addEventListener("pointermove", (e) => this.move(e));
     r.addEventListener("pointerup", (e) => this.up(e));
-    r.addEventListener("pointercancel", () => { this.drag = this.tap = null; this.paint(); });
+    r.addEventListener("pointercancel", () => { clearTimeout(this.press_); this.drag = this.tap = null; this.holding = false; this.paint(); });
+    r.addEventListener("touchstart", (e) => this.fingers(e), { passive: false });
+    r.addEventListener("touchmove", (e) => this.fingers(e), { passive: false });
+    r.addEventListener("touchend", (e) => this.lifted(e), { passive: false });
+    r.addEventListener("touchcancel", () => { this.pinch = null; });
+    r.addEventListener("input", () => this.touch && this.reveal());
     r.addEventListener("pointerleave", () => { if (!this.drag) { this.ghost = this.hover = null; this.paint(); } });
-    r.addEventListener("dblclick", (e) => this.double_(e));
+    r.addEventListener("dblclick", (e) => !this.touch && this.double_(e));
     r.addEventListener("contextmenu", (e) => this.context(e));
     r.addEventListener("wheel", (e) => this.wheel(e), { passive: false });
     r.addEventListener("keydown", (e) => this.key(e));
     r.addEventListener("copy", (e) => { const t = this.selectedText(); if (t && !this.typing()) { e.clipboardData.setData("text/plain", t); e.preventDefault(); toast.say("Copied", null, null, 1500); } });
-    this.sizer = new ResizeObserver(() => this.root.clientWidth && this.setFit(this.fit));
+    this.sizer = new ResizeObserver(() => { if (this.typing()) this.reveal(); else if (this.root.clientWidth) this.setFit(this.fit); });
     this.sizer.observe(r);
     this.apply(state);
   }
@@ -380,7 +385,7 @@ export class Canvas {
   }
   handleAt(i, v) {
     if (!this.sel || this.editor || this.sel.d.page !== i) return null;
-    const n = this.touch ? 18 : 9;
+    const r = this.view(i, this.sel.d.rect), within = inside(r, v), n = !this.touch ? 9 : within ? Math.min(22, Math.max(7, Math.min(r[2] - r[0], r[3] - r[1]) / 4)) : 22;
     return Object.entries(this.handles(this.view(i, this.sel.d.rect))).find(([, h]) => Math.abs(h[0] - v[0]) < n && Math.abs(h[1] - v[1]) < n)?.[0];
   }
   ghostRect(i) { const p = this.local(i, this.ghost), w = (this.style.width_pt ?? 150) * this.scale, h = w * this.style.ratio; return [p[0] - w / 2, p[1] - h / 2, p[0] + w / 2, p[1] + h / 2]; }
@@ -394,7 +399,7 @@ export class Canvas {
     if (MARK.includes(tool) && this.textSel) this.markSelection();
     else if (!TEXTISH.includes(tool)) this.textSel = null;
     if (tool === "edit" && !this.deep) { this.deep = true; this.refresh(); }
-    this.root.style.touchAction = isDrag(tool) || ["drawing", "eraser"].includes(tool) ? "none" : "";
+    this.root.style.touchAction = this.draws() ? "none" : "";
     this.cursor(); this.paint();
   }
   select(s) { this.sel = s; this.on.picked(s); this.paint(); }
@@ -415,16 +420,96 @@ export class Canvas {
     this.root.style.cursor = c;
   }
 
+  // ------------------------------------------------------------ fingers
+  /** Tools that need the finger for themselves; two fingers still move and zoom the page. */
+  draws(t = this.tool) { return isDrag(t) || MARK.includes(t) || ["drawing", "eraser"].includes(t); }
+  /** Whether a finger put down here works on the page's contents instead of scrolling. */
+  owns(i, v) {
+    if (this.typing()) return false;
+    return this.draws() || (i >= 0 && !!this.sel && this.sel.d.page === i && (!!this.handleAt(i, v) || inside(this.view(i, this.sel.d.rect), v)));
+  }
+  fingers(e) {
+    const t = e.touches;
+    if (t.length === 2) {
+      e.preventDefault();
+      const r = this.root.getBoundingClientRect(), x = (t[0].clientX + t[1].clientX) / 2, y = (t[0].clientY + t[1].clientY) / 2, d = Math.hypot(t[0].clientX - t[1].clientX, t[0].clientY - t[1].clientY);
+      if (!this.pinch) {
+        clearTimeout(this.press_);
+        if (this.drag?.kind === "ink") this.strokes = [];
+        this.drag = this.tap = null; this.holding = false; this.ghost = null;
+        this.pinch = { d, x, y, zoom: this.zoom, far: false };
+        return this.paint();
+      }
+      const p = this.pinch;
+      if (Math.abs(d / p.d - 1) > .06) p.far = true;
+      this.root.scrollLeft -= x - p.x; this.root.scrollTop -= y - p.y;
+      p.x = x; p.y = y;
+      if (p.far && !this.typing()) { this.fit = null; this.told = null; this.setZoom(p.zoom * d / p.d, { x: x - r.left, y: y - r.top }); }
+    } else if ((this.own || this.holding || this.pinch) && e.type === "touchmove" && e.cancelable) e.preventDefault();
+  }
+  lifted(e) {
+    if (!e.touches.length) this.pinch = null;
+    if (this.editor?.div.contains(e.target) || this.field?.node.contains(e.target)) return;
+    // otherwise the browser goes on to act out a mouse click, which takes the keyboard away from the text just opened
+    if (e.cancelable) e.preventDefault();
+    if (this.editor) this.editor.div.focus({ preventScroll: true });
+    else if (this.field) this.field.node.focus({ preventScroll: true });
+    else if (this.opening) {          // phones only show the keyboard for something focused during the tap itself
+      this.catcher ??= this.root.parentNode.appendChild(el("textarea.catcher", { tabIndex: -1, "aria-hidden": "true" }));
+      this.catcher.focus({ preventScroll: true });
+    }
+  }
+  /** A finger held still: chooses the thing under it, or the word, which can then be dragged longer. */
+  hold(e) {
+    const p = this.at(e), i = this.pageAt(p), v = i >= 0 ? this.local(i, p) : null, o = i >= 0 ? this.objectAt(i, v) : null;
+    this.tap = null;
+    if (["place", "polygon", "note", "hand"].includes(this.tool)) return;
+    if (!o || o.kind === "link") {
+      this.selectWord(p);
+      if (this.textSel) { this.holding = true; this.drag = { kind: "text", a: this.textSel[0], from: p }; navigator.vibrate?.(12); return this.paint(); }
+    } else this.select(o);
+    this.on.menu(e.clientX, e.clientY, o);
+  }
+  /** Small print is brought up to a size that can be read and touched before it is typed in. */
+  enlarge(size, at) {
+    if (!this.touch || size * this.scale >= 15.9) return;
+    const r = this.root.getBoundingClientRect();
+    this.fit = null; this.told = null;
+    this.setZoom(this.zoom * 16 / (size * this.scale), { x: at[0] - r.left, y: at[1] - r.top });
+  }
+  /** The middle of a box on a page, on the screen. */
+  spot(i, v) { const r = this.root.getBoundingClientRect(), g = this.geo[i]; return [clamp(r.left + g.x - this.root.scrollLeft + Math.min(v[0] + 40, (v[0] + v[2]) / 2), r.left, r.right), clamp(r.top + g.y - this.root.scrollTop + (v[1] + v[3]) / 2, r.top, r.bottom)]; }
+  /** Keeps the place where the typing happens in sight, above the keyboard. */
+  reveal() {
+    const n = this.editor?.div ?? this.field?.node, r = this.root.getBoundingClientRect();
+    if (!n) return;
+    let c = n.getBoundingClientRect();
+    const s = getSelection();
+    if (this.editor && s.rangeCount && n.contains(s.anchorNode)) { const q = s.getRangeAt(0).getClientRects(); if (q.length) c = q[q.length - 1]; }
+    if (c.bottom > r.bottom - 14) this.root.scrollTop += c.bottom - r.bottom + 40; else if (c.top < r.top + 10) this.root.scrollTop -= r.top - c.top + 30;
+    const x = this.field ? c.left : c.right;
+    if (x > r.right - 14) this.root.scrollLeft += x - r.right + 60; else if (c.left < r.left + 6) this.root.scrollLeft -= r.left - c.left + 40;
+  }
+
   // ------------------------------------------------------------ mouse, pen and touch
   typing() { return this.editor || this.field; }
   async down(e) {
     if (this.editor?.div.contains(e.target) || this.field?.node.contains(e.target) || e.target === this.root && (e.offsetX > this.root.clientWidth || e.offsetY > this.root.clientHeight)) return;
     this.touch = e.pointerType === "touch";
+    if (this.touch) {
+      if (!e.isPrimary || this.pinch) return;
+      const p = this.at(e), i = this.pageAt(p);
+      this.own = this.owns(i, i >= 0 ? this.local(i, p) : null);
+      if (!this.own) {        // a finger scrolls unless it lets go in the same place
+        this.tap = e;
+        clearTimeout(this.press_);
+        if (!this.typing()) this.press_ = setTimeout(() => this.tap === e && this.hold(e), 480);
+        return;
+      }
+    }
     this.root.focus({ preventScroll: true });
     if (this.typing()) { await this.commit(); if (this.tool === "edit") { return; } }
     if (e.button === 2) return;
-    const free = this.touch && !this.root.style.touchAction && !e.target.closest?.(".handle, .sel");
-    if (free) { this.tap = e; return; }       // a finger scrolls unless it lets go in the same place
     this.root.setPointerCapture?.(e.pointerId);
     this.press(e);
   }
@@ -458,7 +543,7 @@ export class Canvas {
       if (o && o.kind !== "link") { this.select(o); return this.startMove("move", i, v); }
       if (o && t === "select") { this.drag = { kind: "link", link: o.d }; return; }
       this.select(null); this.textSel = null;
-      if (TEXTISH.includes(t) && !this.touch) {
+      if (TEXTISH.includes(t) && (!this.touch || MARK.includes(t))) {
         const n = this.nearest(...p), k = this.charAt(n, this.local(n, p));
         if (k !== null) this.drag = { kind: "text", a: [n, k], from: p };
       }
@@ -476,6 +561,8 @@ export class Canvas {
     this.drag = { kind, page: i, from: v, orig: r, rect: r, handle, pic, moved: false };
   }
   move(e) {
+    if (this.pinch) return;
+    if (this.tap && Math.hypot(e.clientX - this.tap.clientX, e.clientY - this.tap.clientY) > 12) { clearTimeout(this.press_); this.tap = null; }
     const p = this.at(e), d = this.drag, t = this.tool;
     this.ghost = ["place", "eraser", "polygon"].includes(t) ? p : null;
     if (!d) {
@@ -540,7 +627,16 @@ export class Canvas {
     this.paint(i);
   }
   up(e) {
-    if (this.tap) { const t = this.tap; this.tap = null; this.press(t); }
+    clearTimeout(this.press_);
+    if (this.pinch) return;
+    if (this.holding) { this.holding = false; this.drag = null; this.paint(); return this.on.menu(e.clientX, e.clientY + 14, null); }
+    if (this.tap) {
+      const t = this.tap, was = this.tapped;
+      this.tap = null; this.tapped = { t: t.timeStamp, x: t.clientX, y: t.clientY };
+      if (this.typing()) { this.commit(); return; }
+      this.press(t);
+      if (was && t.timeStamp - was.t < 380 && Math.hypot(t.clientX - was.x, t.clientY - was.y) < 26) { this.drag = null; this.tapped = null; this.double_(t); if (this.textSel && !MARK.includes(this.tool)) this.on.menu(t.clientX, t.clientY + 14, null); return; }
+    }
     const d = this.drag, st = this.style;
     this.drag = null;
     if (!d) return;
@@ -588,7 +684,10 @@ export class Canvas {
     if (this.typing()) return;
     if (this.tool === "polygon") return this.endPolygon();
     if (this.sel?.kind === "annot") return this.sel.d.type === "FreeText" ? this.editBox(this.sel.d) : this.on.placed("annot text", this.sel.d.page, this.sel.d);
-    const p = this.at(e), i = this.pageAt(p);
+    this.selectWord(this.at(e));
+  }
+  selectWord(p) {
+    const i = this.pageAt(p);
     if (i < 0 || !TEXTISH.includes(this.tool)) return;
     const k = this.charAt(i, this.local(i, p), false), cs = this.list(i);
     if (k === null) return;
@@ -610,6 +709,7 @@ export class Canvas {
   context(e) {
     if (this.editor?.div.contains(e.target) || this.field?.node.contains(e.target)) return;
     e.preventDefault();
+    if (this.touch && e.button !== 2) return;          // hold() has seen to it
     const p = this.at(e), i = this.pageAt(p), o = i >= 0 ? this.objectAt(i, this.local(i, p)) : null;
     if (o && o.kind !== "link") this.select(o);
     this.on.menu(e.clientX, e.clientY, o);
@@ -669,6 +769,7 @@ export class Canvas {
     const g = this.live.get(f.page).div.getBoundingClientRect();
     if (f.options.length) return menu(f.options.map((o) => ({ title: String(o), icon: o === f.value ? "check" : null, fn: () => set(o) })), g.left + v[0], g.top + v[3] + 2, this.root);
     if (f.kind !== "Text") return;
+    if (this.touch) { const z = this.zoom; this.enlarge(f.size || clamp((f.rect[3] - f.rect[1]) * .62, 7, 12), this.spot(f.page, v)); if (z !== this.zoom) return this.fill(f); }
     const n = el(f.multiline ? "textarea.fill" : "input.fill", { "aria-label": f.label || f.name, maxLength: f.maxlen || 524288 });
     n.value = f.value ?? "";
     const size = (f.size || clamp((f.rect[3] - f.rect[1]) * (f.multiline ? .3 : .62), 7, 12)) * this.scale;
@@ -682,7 +783,8 @@ export class Canvas {
       e.stopPropagation();
     };
     this.live.get(f.page).div.append(n);
-    n.focus(); n.select();
+    n.focus({ preventScroll: this.touch }); n.select();
+    this.on.editing(); this.reveal();
   }
   async nextField(f, step) {
     for (let i = f.page, first = true; i >= 0 && i < this.pages.length; i += step, first = false) {
@@ -709,7 +811,13 @@ export class Canvas {
       fontWeight: r.bold && !own ? 700 : 400, fontStyle: r.italic && !own ? "italic" : "normal", textDecoration: r.underline ? "underline" : "none" };
   }
   async editParagraph(p, e) {
+    this.opening = true;
+    try { await this.editParagraph_(p, e); } finally { this.opening = false; }
+  }
+  async editParagraph_(p, e) {
     await this.commit();
+    const hit = e && this.toPage(p.page, this.local(p.page, this.at(e)));
+    this.enlarge(Math.min(...p.runs.map((r) => r.size)), e ? [e.clientX, e.clientY] : this.spot(p.page, this.view(p.page, p.rect)));
     await Promise.all([...new Set(p.runs.map((r) => r.font))].map((f) => this.face(p.page, f)));
     const v = this.view(p.page, p.rect);
     await this.open({ kind: "para", p, page: p.page, v, wrap: p.rows > 1, align: p.align, rows: p.rows, lead: p.rows > 1 ? p.pitch * this.scale : v[3] - v[1],
@@ -717,11 +825,19 @@ export class Canvas {
     const ed = this.editor;
     ed.before = JSON.stringify(this.takeRuns());
     let range;
+    if (e) {          // the same spot on the page, wherever the zoom has put it
+      const r = this.root.getBoundingClientRect(), g = this.geo[p.page], q = this.pt(p.page, hit);
+      e = { clientX: r.left - this.root.scrollLeft + g.x + q[0], clientY: r.top - this.root.scrollTop + g.y + q[1] };
+    }
     if (e) range = document.caretRangeFromPoint?.(e.clientX, e.clientY) ?? (() => { const c = document.caretPositionFromPoint?.(e.clientX, e.clientY); if (!c) return null; const r = document.createRange(); r.setStart(c.offsetNode, c.offset); return r; })();
     if (!range || !ed.div.contains(range.startContainer)) { range = document.createRange(); range.selectNodeContents(ed.div); range.collapse(false); }
     getSelection().removeAllRanges(); getSelection().addRange(range);
+    if (this.touch) this.reveal();
   }
   newText(i, v, kind) {
+    const old = this.scale;
+    this.enlarge(this.style.size ?? 12, this.spot(i, v));
+    v = v.map((x) => x * this.scale / old);
     const st = this.style, size = st.size ?? 12, wrap = v[2] - v[0] > 20, s = this.scale;
     if (!wrap) v = [v[0], v[1], v[0] + 30, v[1] + size * s * 1.35];
     this.open({ kind, page: i, v, wrap, align: st.align ?? "left", lead: size * s * 1.25,
@@ -729,6 +845,7 @@ export class Canvas {
   }
   editBox(a) {
     this.select(null);
+    this.enlarge(a.size, this.spot(a.page, this.view(a.page, a.rect)));
     this.open({ kind: "change box", a, page: a.page, v: this.view(a.page, a.rect), wrap: true, align: "left", lead: a.size * this.scale * 1.25, runs: [{ n: 0, text: a.text, size: a.size, color: a.color ?? "#000000", like: "Liberation Sans" }] });
   }
   async open(ed) {
@@ -767,6 +884,7 @@ export class Canvas {
     div.focus({ preventScroll: true });
     this.select(null);
     this.on.editing();
+    if (this.touch) this.reveal();
   }
   showRuns(runs) {
     this.editor.runs = runs;
@@ -832,7 +950,7 @@ export class Canvas {
   }
   /** Closes whatever is being typed; keep = false throws it away. */
   async commit(keep = true) {
-    if (this.field) { const f = this.field; this.field = null; if (keep) await f.take(); f.node.remove(); }
+    if (this.field) { const f = this.field; this.field = null; if (keep) await f.take(); f.node.remove(); this.on.editing(); }
     const ed = this.editor;
     if (!ed) return;
     let runs = this.takeRuns();

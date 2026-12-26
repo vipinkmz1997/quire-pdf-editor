@@ -72,7 +72,7 @@ export class PageList {
   pick(list) { this.chosen = new Set(list); this.items.forEach((it) => { const on = this.chosen.has(it.n); it.classList.toggle("on", on); it.setAttribute("aria-selected", on); }); }
   click(n, e) {
     if (e.shiftKey) { const a = Math.min(this.last, n), b = Math.max(this.last, n); this.pick(Array.from({ length: b - a + 1 }, (_, k) => a + k)); }
-    else if (e.ctrlKey || e.metaKey || (this.grid && this.coarse?.matches)) { const c = new Set(this.chosen); if (c.has(n)) c.delete(n); else c.add(n); this.pick(c); this.last = n; }
+    else if (e.ctrlKey || e.metaKey || (this.grid && this.coarse?.matches)) { const c = new Set(this.auto === [...this.chosen].join() ? [] : this.chosen); this.auto = null; if (c.has(n)) c.delete(n); else c.add(n); this.pick(c); this.last = n; }
     else { this.pick([n]); this.last = n; if (!this.grid) { this.view.win.closeDrawer(); this.view.canvas.go(n); } }
     this.items[n]?.focus({ preventScroll: true });
   }

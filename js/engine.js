@@ -45,7 +45,10 @@ export class Failure extends Error {}
 let main;
 const notes = new Set();
 export const onNote = (fn) => notes.add(fn);
-export const start = () => (main ??= new Link((m) => notes.forEach((f) => f(m.note))));
+export const start = () => (main ??= new Link((m) => (m.job ? sharedStep?.(m.job) : notes.forEach((f) => f(m.note)))));
+// Phones do not have the memory for a second engine: there the first one does the slow work as well, and the page waits for it.
+const phone = matchMedia("(pointer: coarse)").matches;
+let sharedStep;
 
 /** Calls the engine. For a document, pass {doc: id}; onState hears about every change to it. */
 export let onState = null;
@@ -69,6 +72,16 @@ addEventListener("pagehide", (e) => { letGo(); reader?.terminate(); if (!e.persi
 /** Slow work in its own worker. Returns {done, stop}. */
 export function job(name, args, files, progress) {
   let stopped = false, end;
+  if (phone) {
+    sharedStep = progress;
+    const done = start().send("$job", { name, args, files: files.map((f) => f.name) }, files.map((f) => f.data)).then((m) => {
+      sharedStep = null;
+      if (stopped) return null;
+      if (m.error) { console.warn(m.trace); throw new Failure(m.error); }
+      return m;
+    });
+    return { done: Promise.race([done, new Promise((r) => (end = r))]), stop() { stopped = true; end(null); } };
+  }
   clearTimeout(rest); busy++;
   helper ??= new Link((m) => m.job && helper.progress?.(m.job));
   const me = helper;

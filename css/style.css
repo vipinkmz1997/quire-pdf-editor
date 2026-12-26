@@ -64,7 +64,7 @@ small { color: var(--muted); font-size: 12.5px; }
 kbd { font: inherit; font-size: 12.5px; color: var(--muted); }
 
 /* the frame */
-#app { height: 100dvh; display: grid; grid-template: 48px auto minmax(0, 1fr) / 80px minmax(0, 1fr); }
+#app { height: var(--seen, 100dvh); display: grid; grid-template: 48px auto minmax(0, 1fr) / 80px minmax(0, 1fr); }
 #spine { grid-row: 1 / -1; background: var(--spine); position: relative; display: flex; flex-direction: column; align-items: stretch; padding: 10px 8px; gap: 6px; overflow: hidden auto; scrollbar-width: none; }
 #spine button { border: 0; background: none; color: var(--spine-muted); border-radius: 9px; padding: 9px 0 6px; display: flex; flex-direction: column; align-items: center; gap: 3px; font-size: 12.5px; flex: none; }
 #spine button:hover:not(:disabled) { color: var(--spine-ink); background: rgb(255 255 255 / .06); }
@@ -136,6 +136,7 @@ kbd { font: inherit; font-size: 12.5px; color: var(--muted); }
 .page .dim { fill: rgb(10 28 22 / .45); } .page .cropbox { fill: none; stroke: #fff; stroke-width: 1.6; }
 .page .tag { font: 600 13px var(--ui); fill: #14231d; stroke: #fff; stroke-width: 4; paint-order: stroke; text-anchor: middle; }
 .editor { position: absolute; z-index: 3; padding: 4px 5px; outline: 2px solid #2f8f6f; white-space: pre-wrap; overflow-wrap: break-word; user-select: text; -webkit-user-select: text; cursor: text; caret-color: #14231d; font-kerning: normal; color: #14231d; }
+.catcher { position: absolute; left: 0; top: 0; width: 1px; height: 1px; opacity: 0; border: 0; padding: 0; font-size: 16px !important; }
 .night .editor { caret-color: #fff; filter: none; }
 .fill { position: absolute; z-index: 3; border: 0 !important; border-radius: 2px !important; outline: 2px solid #2f8f6f !important; padding: 0 3px !important; background: #fff !important; color: #14231d !important; font-family: "Liberation Sans", Arial, sans-serif; resize: none; }
 textarea.fill { padding: 2px 3px !important; line-height: 1.2; }
@@ -229,4 +230,9 @@ dialog .intro, dialog .note { color: var(--muted); margin: 8px 0 0; text-wrap: p
   .row { grid-template-columns: minmax(0, 1fr); gap: 4px; } dialog { padding: 20px 18px; } .grid { padding: 14px 8px 50px; gap: 8px; justify-content: center; } .grid .thumb { min-width: 0; } #toast { bottom: 128px; width: max-content; } .menu > button { padding-block: 10px; }
   input, select, textarea { font-size: 16px !important; }
 }
+@media (max-width: 760px) {
+  #options select { max-width: 158px; }
+  #options .act:last-child { position: sticky; right: -14px; margin-right: -14px; padding: 0 16px 0 12px; align-self: stretch; border-radius: 0; background: var(--raised); box-shadow: -10px 0 12px -8px var(--shade); font-weight: 600; z-index: 1; }
+}
+@media (max-width: 760px) and (pointer: coarse) { .typing #spine, .typing #tools, .typing .pill { display: none; } }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }

@@ -33,6 +33,10 @@ const HINTS = {
   "add text": "Click, or drag a column, then type", drawing: "Draw on the page", eraser: "Rub over pen strokes to remove them", polygon: "Click each corner; double-click to finish", measure: "Drag between two points", redact: "Drag over what must go; nothing is removed until you apply",
   crop: "Drag around the part to keep", link: "Drag a box over the words or picture that should be a link", place: "Click to place it. Shift and scroll changes the size", sigbox: "Drag a box where the signature should appear", edit: "Click text to change it; drag it or a picture to move it", field: "Drag a box for the field",
 };
+if (matchMedia("(pointer: coarse)").matches) {
+  for (const k in HINTS) HINTS[k] = HINTS[k].replace(/^Click/, "Tap").replace("double-click", "tap twice");
+  HINTS.place = "Tap where it should go"; HINTS.drawing = "Draw with one finger; two fingers move the page"; HINTS.edit = "Tap text to change it; hold it for more choices";
+}
 const SHORT = { "Edit text and pictures": "Edit", "Remove hidden information": "Hidden info", "Sign with certificate": "Certificate", "Header and footer": "Header, footer", "Find and replace": "Replace", "Compare two PDFs": "Compare", "Remove password": "Unlock", "Set password": "Password", "Insert from file": "Insert", "Move pages to…": "Move to" };
 const FAMILY = { "Liberation Sans": "Sans, like Arial", "Liberation Serif": "Serif, like Times New Roman", "Liberation Mono": "Typewriter, like Courier New", Carlito: "Carlito, like Calibri", Caladea: "Caladea, like Cambria", Gelasio: "Gelasio, like Georgia", "Noto Sans Devanagari": "Noto Sans Devanagari (Hindi)" };
 const PATTERNS = ["Email addresses", "Phone numbers", "Card numbers", "Dates", "Web links"];
@@ -45,7 +49,7 @@ class View {
   constructor(win, id, state, handle) {
     Object.assign(this, { win, id, handle, mode: "read", state, saved: state.rev, sideOn: null });
     this.canvas = new Canvas(id, state, {
-      picked: () => win.view === this && win.syncOptions(), editing: () => win.syncOptions(), placed: (k, i, d) => win.placed(this, k, i, d), author: () => settings.get("author", ""),
+      picked: () => win.view === this && win.syncOptions(), editing: () => { document.getElementById("app").classList.toggle("typing", !!this.canvas?.typing()); win.syncOptions(); }, placed: (k, i, d) => win.placed(this, k, i, d), author: () => settings.get("author", ""),
       menu: (x, y, o) => win.canvasMenu(this, x, y, o), page: (i) => { this.side?.thumbs.current(i); this.grid?.current(i); this.pill?.sync(); },
     });
     this.side = new SidePanel(this);
@@ -278,10 +282,10 @@ const win = {
     v.canvas.showFields = mode === "forms"; v.canvas.arrange = false;
     this.toolbar(); this.sync(); this.placeSide();
     if (changed || v.canvas.tool === "select") this.setTool({ edit: "edit", protect: "redact" }[mode] ?? "select");
-    if (mode === "pages" && changed) { v.grid.pick([v.canvas.cur]); const it = v.grid.items[v.canvas.cur]; it?.scrollIntoView({ block: "center" }); it?.focus({ preventScroll: true }); }
+    if (mode === "pages" && changed) { v.grid.pick([v.canvas.cur]); v.grid.auto = String(v.canvas.cur); const it = v.grid.items[v.canvas.cur]; it?.scrollIntoView({ block: "center" }); it?.focus({ preventScroll: true }); }
   },
   leavePages(n) { this.setMode("read"); this.view.canvas.go(n); },
-  narrow: matchMedia("(max-width: 760px)"),
+  narrow: matchMedia("(max-width: 760px)"), touchy: matchMedia("(pointer: coarse)").matches,
   placeSide() {
     const v = this.view;
     if (!v) return;
@@ -356,10 +360,11 @@ const win = {
       const acts = [];
       if (t === "redact") call("pending_redactions", { doc: v.id }).then((n) => { if (n && c.tool === "redact" && !c.sel && this.view === v && !o.querySelector(".act")) o.append(el("button.act", { type: "button", onclick: () => this.run("apply_redact") }, icon("apply", 18), `Apply ${plural(n, "redaction")}`)); });
       if (t === "crop") acts.push(["more", "Set margins…", () => this.cropMargins()], ["clear", "Undo cropping", () => call("crop", { doc: v.id, pages: this.all() })]);
+      if (t === "polygon") acts.push(["check", "Finish", () => c.endPolygon()]);
       if (t.startsWith("f_")) acts.push(["edit", "Move or change fields", () => this.arrange(true)]);
       return show(HINTS[t] ?? (t.startsWith("f_") ? HINTS.field : ""), Object.keys(STYLES[t] ?? {}), acts, this.styles[t] ?? {});
     }
-    if (v.mode === "forms") c.arrange ? show("Click a field to move, resize or change it", [], [["check", "Back to filling in", () => this.arrange(false)]]) : show("Click a field to fill it in. Tab goes to the next one", [], [["edit", "Move or change fields", () => this.arrange(true)]]);
+    if (v.mode === "forms") c.arrange ? show((this.touchy ? "Tap" : "Click") + " a field to move, resize or change it", [], [["check", "Back to filling in", () => this.arrange(false)]]) : show(this.touchy ? "Tap a field to fill it in" : "Click a field to fill it in. Tab goes to the next one", [], [["edit", "Move or change fields", () => this.arrange(true)]]);
   },
   control(k, value, c) {
     const set = (x) => this.option(k, x), keep = (e) => c.editor && e.preventDefault();
@@ -919,6 +924,12 @@ addEventListener("dragleave", (e) => { if (!e.relatedTarget) document.body.class
 addEventListener("drop", (e) => { document.body.classList.remove("dropping"); if (e.dataTransfer.files.length) { e.preventDefault(); win.dropped(e.dataTransfer); } });
 addEventListener("beforeinstallprompt", (e) => { e.preventDefault(); win.install = e; });
 win.narrow.addEventListener("change", () => { win.placeSide(); win.sync(); });
+// The phone's keyboard covers the page without telling it, so the window is made to end above it.
+const see = window.visualViewport;
+if (win.touchy && see) {
+  const fit = () => { if (see.scale > 1.02) return; document.documentElement.style.setProperty("--seen", see.height + "px"); if (win.view?.canvas.typing()) { scrollTo(0, 0); win.view.canvas.reveal(); } };
+  see.addEventListener("resize", fit); see.addEventListener("scroll", fit); fit();
+}
 navigator.locks?.request("quire-" + SESSION, () => new Promise(() => {}));
 window.launchQueue?.setConsumer(async (p) => { for (const h of p.files ?? []) await win.openFile(await readFile(await h.getFile(), h)); });
 if ("serviceWorker" in navigator && isSecureContext) navigator.serviceWorker.register("sw.js").catch((e) => console.warn(e));
