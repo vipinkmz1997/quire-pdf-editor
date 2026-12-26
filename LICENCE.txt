@@ -1,0 +1,30 @@
+Quire for the browser
+
+This program is free software: you can redistribute it and/or modify it under the terms of the GNU Affero General
+Public License, version 3, as published by the Free Software Foundation. It is distributed in the hope that it will
+be useful, but WITHOUT ANY WARRANTY. The full text is in AGPL-3.0.txt.
+
+The source is in this site itself: the page in index.html, css and js, and the Python part in py/quire.zip.
+
+What it is built with, and where to get the source of each:
+
+MuPDF and PyMuPDF 1.26.3        AGPL 3.0            https://github.com/pymupdf/PyMuPDF
+Pyodide 0.29.3                  MPL 2.0             https://github.com/pyodide/pyodide
+Python 3.13                     PSF licence         https://www.python.org
+Tesseract.js 7 and its core     Apache 2.0          https://github.com/naptha/tesseract.js
+Tesseract English, Hindi data   Apache 2.0          https://github.com/tesseract-ocr/tessdata_best
+pdf2docx 0.5.8                  MIT                 https://github.com/ArtifexSoftware/pdf2docx
+pymupdf4llm 0.0.27              AGPL 3.0            https://github.com/pymupdf/RAG
+pyHanko and certvalidator       MIT                 https://github.com/MatthiasValvekens/pyHanko
+python-docx, python-pptx        MIT                 https://github.com/python-openxml, https://github.com/scanny/python-pptx
+openpyxl, et_xmlfile            MIT                 https://foss.heptapod.net/openpyxl
+XlsxWriter                      BSD 2-clause        https://github.com/jmcnamara/XlsxWriter
+fontTools                       MIT                 https://github.com/fonttools/fonttools
+Pillow                          MIT-CMU             https://github.com/python-pillow/Pillow
+NumPy, lxml, OpenCV             BSD, BSD, Apache    https://numpy.org, https://lxml.de, https://opencv.org
+cryptography, OpenSSL, cffi     Apache 2.0, MIT     https://github.com/pyca/cryptography
+asn1crypto, oscrypto, six,
+tzlocal, uritools, fire         MIT and Apache 2.0  https://pypi.org
+
+Fonts: Liberation, Carlito, Caladea, Gelasio, Noto Sans Devanagari, Caveat and Dancing Script are under the SIL Open
+Font License 1.1, Homemade Apple under Apache 2.0. Their notices are in vendor/fonts.

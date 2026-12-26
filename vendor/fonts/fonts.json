@@ -1,0 +1,42 @@
+{
+ "Liberation Serif": {
+  "bi": "LiberationSerif-BoldItalic.ttf",
+  "i": "LiberationSerif-Italic.ttf",
+  "b": "LiberationSerif-Bold.ttf",
+  "r": "LiberationSerif-Regular.ttf"
+ },
+ "Liberation Sans": {
+  "bi": "LiberationSans-BoldItalic.ttf",
+  "i": "LiberationSans-Italic.ttf",
+  "b": "LiberationSans-Bold.ttf",
+  "r": "LiberationSans-Regular.ttf"
+ },
+ "Liberation Mono": {
+  "bi": "LiberationMono-BoldItalic.ttf",
+  "i": "LiberationMono-Italic.ttf",
+  "b": "LiberationMono-Bold.ttf",
+  "r": "LiberationMono-Regular.ttf"
+ },
+ "Carlito": {
+  "r": "Carlito-Regular.ttf",
+  "b": "Carlito-Bold.ttf",
+  "i": "Carlito-Italic.ttf",
+  "bi": "Carlito-BoldItalic.ttf"
+ },
+ "Caladea": {
+  "r": "Caladea-Regular.ttf",
+  "b": "Caladea-Bold.ttf",
+  "i": "Caladea-Italic.ttf",
+  "bi": "Caladea-BoldItalic.ttf"
+ },
+ "Gelasio": {
+  "r": "Gelasio-Regular.ttf",
+  "b": "Gelasio-Bold.ttf",
+  "i": "Gelasio-Italic.ttf",
+  "bi": "Gelasio-BoldItalic.ttf"
+ },
+ "Noto Sans Devanagari": {
+  "r": "NotoSansDevanagari-Regular.ttf",
+  "b": "NotoSansDevanagari-Bold.ttf"
+ }
+}
