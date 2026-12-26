@@ -37,9 +37,10 @@ py -m http.server 8000
 
 ## Good to know
 
-- **First visit.** About 35 MB is downloaded once and then kept, so later visits start in a few seconds and work without a connection. Text recognition and the Office converters are fetched the first time they are used.
+- **First visit.** About 25 MB is downloaded once and then kept, so later visits start in a few seconds and work without a connection. Text recognition and the Office converters are fetched the first time they are used.
 - **Saving.** In Edge and Chrome on a computer, Save writes to the same file. Firefox, Safari and phones put a new copy in Downloads, because they do not let a page change files.
 - **Unsaved work** is copied into the browser's own storage every 20 seconds and offered again after a crash. PDFs with a password are not copied.
+- **Memory.** An open page uses about 650 MB of memory, and about 1.4 GB while it converts to Word or signs. Close other programs if the computer is short of it.
 - **Size.** The file has to fit in the browser's memory. Some hundred MB is fine on a computer, less on a phone.
 - **Fonts.** The page cannot see the fonts installed on the computer. It brings free fonts with the same letter widths as Arial, Times New Roman, Courier New, Calibri and Cambria. *Menu, Add a font from your computer* adds your own.
 - **Signatures.** Signing with a certificate and seeing whether a signed PDF was changed both work. Confirming who the signer is needs the app for Windows or another PDF reader.

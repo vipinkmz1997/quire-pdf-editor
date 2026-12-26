@@ -61,17 +61,22 @@ export async function call(name, args = {}, raw = false) {
 }
 export const loadFonts = () => start().send("$fonts", {}).then((m) => { if (m.error) throw new Failure(m.error); return m.result; });
 
-let helper;
+let helper, rest, busy = 0;
+const letGo = () => { clearTimeout(rest); helper?.w.terminate(); helper = null; };
+/** A second engine takes about as much memory as the first, so it goes when it has had nothing to do for a while. */
+const idle = (ms = 40000) => { clearTimeout(rest); if (!busy) rest = setTimeout(letGo, ms); };
+addEventListener("pagehide", (e) => { letGo(); reader?.terminate(); if (!e.persisted) main?.w.terminate(); });
 /** Slow work in its own worker. Returns {done, stop}. */
 export function job(name, args, files, progress) {
   let stopped = false, end;
+  clearTimeout(rest); busy++;
   helper ??= new Link((m) => m.job && helper.progress?.(m.job));
   const me = helper;
   me.progress = progress;
   const done = Promise.race([
     me.send("$job", { name, args, files: files.map((f) => f.name) }, files.map((f) => f.data)),
     new Promise((r) => (end = r)),
-  ]).then((m) => {
+  ]).finally(() => { busy--; idle(); }).then((m) => {
     if (stopped) return null;
     if (m.error) { console.warn(m.trace); throw new Failure(m.error); }
     return m;
